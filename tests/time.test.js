@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  STEP, addMinutes, allTimes, hourAngle, hourOf, makeChoices, makeTime, minuteAngle, minuteOf,
-  nextQuestion, pointToAngle, shortestTurn, snapTime, starsFor, timeParts, timeReading, timeText,
+  ROUND_STEPS, addMinutes, hourAngle, hourOf, isMatch, makeChoices, makeTime, minuteAngle, minuteOf,
+  nextQuestion, pointToAngle, questionTimes, shortestTurn, snapTime, starsFor, timeParts, timeReading, timeText,
   turnHourHand, turnMinuteHand,
 } from "../js/time.js";
 
-const LEVELS = [1, 2, 3];
+const STEPS = [60, 30, 5, 1];
 
 /** 結果を固定できる乱数 */
 function seeded(seed) {
@@ -29,28 +29,29 @@ test("指の位置から角度", () => {
   }
 });
 
-test("レベルの単位に丸める", () => {
-  const at = (angle, level) => snapTime(turnMinuteHand(makeTime(3), angle), level);
-  assert.equal(at(17, 3), makeTime(3, 5));
-  assert.equal(at(44, 3), makeTime(3, 5));
-  assert.equal(at(46, 3), makeTime(3, 10));
-  assert.equal(at(170, 2), makeTime(3, 30));
-  assert.equal(at(80, 2), makeTime(3, 0));
-  assert.equal(at(170, 1), makeTime(3, 0));
-  assert.equal(snapTime(makeTime(3, 40), 1), makeTime(4));
-  assert.equal(snapTime(719, 3), makeTime(12), "11じ59ふんは12じへ");
-  for (const level of LEVELS) {
-    for (let t = 0; t < 720; t += 0.7) assert.equal(snapTime(t, level) % STEP[level], 0);
+test("針の単位に丸める", () => {
+  const at = (angle, step) => snapTime(turnMinuteHand(makeTime(3), angle), step);
+  assert.equal(at(17, 5), makeTime(3, 5));
+  assert.equal(at(44, 5), makeTime(3, 5));
+  assert.equal(at(46, 5), makeTime(3, 10));
+  assert.equal(at(44, 1), makeTime(3, 7));
+  assert.equal(at(170, 30), makeTime(3, 30));
+  assert.equal(at(80, 30), makeTime(3, 0));
+  assert.equal(snapTime(makeTime(3, 40), 60), makeTime(4));
+  assert.equal(snapTime(719, 5), makeTime(12), "11じ59ふんは12じへ");
+  assert.equal(snapTime(719.6, 1), makeTime(12));
+  for (const step of STEPS) {
+    for (let t = 0; t < 720; t += 0.7) assert.equal(snapTime(t, step) % step, 0);
   }
 });
 
 test("長い針が12をまたぐと時が進む・戻る", () => {
-  const forward = [180, 0].reduce((list, angle) => [...list, snapTime(turnMinuteHand(list.at(-1), angle - 1), 2)], [makeTime(12)]);
+  const forward = [180, 0].reduce((list, angle) => [...list, snapTime(turnMinuteHand(list.at(-1), angle - 1), 30)], [makeTime(12)]);
   assert.deepEqual(forward.map(timeText), ["12じ", "12じ はん", "1じ"]);
-  const back = [180, 0].reduce((list, angle) => [...list, snapTime(turnMinuteHand(list.at(-1), angle + 1), 2)], [makeTime(1)]);
+  const back = [180, 0].reduce((list, angle) => [...list, snapTime(turnMinuteHand(list.at(-1), angle + 1), 30)], [makeTime(1)]);
   assert.deepEqual(back.map(timeText), ["1じ", "12じ はん", "12じ"]);
-  assert.equal(snapTime(turnMinuteHand(makeTime(11, 55), 0), 3), makeTime(12));
-  assert.equal(snapTime(turnMinuteHand(makeTime(12), 330), 3), makeTime(11, 55));
+  assert.equal(snapTime(turnMinuteHand(makeTime(11, 55), 0), 5), makeTime(12));
+  assert.equal(snapTime(turnMinuteHand(makeTime(12), 330), 5), makeTime(11, 55));
 });
 
 test("細かく1周回すと、ちょうど1時間動く", () => {
@@ -58,14 +59,14 @@ test("細かく1周回すと、ちょうど1時間動く", () => {
   for (let a = 3; a <= 360; a += 3) time = turnMinuteHand(time, a % 360);
   assert.ok(Math.abs(time - 60) < 1e-6);
   for (let a = 357; a >= 0; a -= 3) time = turnMinuteHand(time, a);
-  assert.equal(snapTime(time, 3), makeTime(12));
+  assert.equal(snapTime(time, 1), makeTime(12));
 });
 
 test("短い針は分を保ったまま時だけ変える", () => {
   assert.equal(turnHourHand(makeTime(3, 30), 200), makeTime(6, 30));
   assert.equal(turnHourHand(makeTime(3), 350), makeTime(12));
   assert.equal(turnHourHand(makeTime(3, 55), 2), makeTime(11, 55));
-  for (const time of allTimes(3)) assert.equal(turnHourHand(time, hourAngle(time)), time);
+  for (let time = 0; time < 720; time++) assert.equal(turnHourHand(time, hourAngle(time)), time);
 });
 
 test("最短方向に回す", () => {
@@ -93,39 +94,61 @@ test("分の表示と読み", () => {
   assert.equal(timeText(makeTime(12)), "12じ");
 });
 
-test("30ぷんの併記はレベル3だけ", () => {
-  assert.deepEqual(LEVELS.map((level) => timeParts(makeTime(3, 30), level).note), ["", "", "30ぷん"]);
-  assert.equal(timeParts(makeTime(3, 25), 3).note, "");
+test("1分単位の表示と読み", () => {
+  const ones = ["", "いっぷん", "にふん", "さんぷん", "よんぷん", "ごふん", "ろっぷん", "ななふん", "はっぷん", "きゅうふん"];
+  const tens = ["", "じゅう", "にじゅう", "さんじゅう", "よんじゅう", "ごじゅう"];
+  for (let m = 1; m < 60; m++) {
+    if (m % 10 === 0) continue;
+    const reading = tens[Math.floor(m / 10)] + ones[m % 10];
+    assert.equal(timeReading(makeTime(9, m)), `くじ ${reading}`);
+    // 表示の ふん／ぷん が、読みの終わりと食いちがわない
+    assert.equal(timeText(makeTime(9, m)), `9じ ${m}${reading.slice(-2)}`);
+  }
+  assert.equal(timeText(makeTime(3, 47)), "3じ 47ふん");
+  assert.equal(timeText(makeTime(3, 1)), "3じ 1ぷん");
+});
+
+test("「はん」には30ぷんを添える", () => {
+  assert.equal(timeParts(makeTime(3, 30)).note, "30ぷん");
+  assert.equal(timeParts(makeTime(3, 25)).note, "");
+});
+
+test("クイズは5問で、だんだん細かくなる", () => {
+  assert.equal(ROUND_STEPS.length, 5);
+  assert.deepEqual(ROUND_STEPS, [...ROUND_STEPS].sort((a, b) => b - a));
+  assert.ok(questionTimes(60).every((t) => minuteOf(t) === 0));
+  assert.ok(questionTimes(30).every((t) => minuteOf(t) === 30));
+  assert.ok(questionTimes(5).every((t) => minuteOf(t) % 5 === 0 && minuteOf(t) % 30 !== 0));
+  assert.ok(questionTimes(1).every((t) => minuteOf(t) % 5 !== 0));
 });
 
 test("出題は範囲内で、同じ時刻が続かない", () => {
-  for (const level of LEVELS) {
-    const random = seeded(level);
+  for (const step of STEPS) {
+    const random = seeded(step);
     const seen = new Set();
     let previous = null;
-    for (let i = 0; i < 5000; i++) {
-      const time = nextQuestion(level, previous, random);
-      assert.ok(hourOf(time) >= 1 && hourOf(time) <= 12);
-      assert.equal(minuteOf(time) % STEP[level], 0);
+    for (let i = 0; i < 20000; i++) {
+      const time = nextQuestion(step, previous, random);
+      assert.ok(Number.isInteger(time) && hourOf(time) >= 1 && hourOf(time) <= 12);
       assert.notEqual(time, previous);
       seen.add(time);
       previous = time;
     }
-    assert.equal(seen.size, 720 / STEP[level], "すべての時刻が出る");
+    assert.deepEqual([...seen].sort((a, b) => a - b), questionTimes(step), "すべての時刻が出る");
   }
 });
 
 test("選択肢は3つとも異なり、正解を1つだけ含む", () => {
-  for (const level of LEVELS) {
-    const random = seeded(level + 10);
+  for (const step of STEPS) {
+    const random = seeded(step + 10);
     const positions = new Set();
-    for (const answer of allTimes(level)) {
-      for (let i = 0; i < 20; i++) {
-        const choices = makeChoices(answer, level, random);
+    for (const answer of questionTimes(step)) {
+      for (let i = 0; i < 10; i++) {
+        const choices = makeChoices(answer, step, random);
         assert.equal(new Set(choices).size, 3);
         assert.equal(choices.filter((c) => c === answer).length, 1);
-        for (const c of choices) assert.ok(allTimes(level).includes(c));
-        if (level > 1) {
+        for (const c of choices) assert.ok(c >= 0 && c < 720 && c % step === 0);
+        if (step < 60) {
           assert.ok(choices.includes(addMinutes(answer, 60)) || choices.includes(addMinutes(answer, -60)));
         }
         positions.add(choices.indexOf(answer));
@@ -133,6 +156,14 @@ test("選択肢は3つとも異なり、正解を1つだけ含む", () => {
     }
     assert.equal(positions.size, 3, "正解の位置が偏らない");
   }
+});
+
+test("1分単位の問題だけ、前後1分まで正解にする", () => {
+  assert.ok(isMatch(makeTime(3, 48), makeTime(3, 47), 1));
+  assert.ok(isMatch(makeTime(12), makeTime(11, 59), 1));
+  assert.ok(!isMatch(makeTime(3, 49), makeTime(3, 47), 1));
+  assert.ok(!isMatch(makeTime(4, 47), makeTime(3, 47), 1));
+  assert.ok(!isMatch(makeTime(3, 20), makeTime(3, 15), 5));
 });
 
 test("星は最低1つ", () => {

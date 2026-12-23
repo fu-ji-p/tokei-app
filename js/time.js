@@ -2,29 +2,29 @@
 // 時刻は「12時からの通算分」(0〜719) で表す。例: 3じはん = 210、12じ = 0
 
 export const FULL_DAY = 720;
-/** レベルごとの針の動く単位（分） */
-export const STEP = { 1: 60, 2: 30, 3: 5 };
-export const ROUND_LENGTH = 5;
+/** クイズ1ラウンドの、各問題の細かさ（分）。だんだん細かくなる */
+export const ROUND_STEPS = [60, 30, 5, 5, 1];
 
 const HOUR_READING = {
   1: "いちじ", 2: "にじ", 3: "さんじ", 4: "よじ", 5: "ごじ", 6: "ろくじ",
   7: "しちじ", 8: "はちじ", 9: "くじ", 10: "じゅうじ", 11: "じゅういちじ", 12: "じゅうにじ",
 };
+const TENS_READING = ["", "じゅう", "にじゅう", "さんじゅう", "よんじゅう", "ごじゅう"];
+/** 分の1の位 → [ふん／ぷん, 読み]。0は「10ぷん」などのとき */
+const ONES = [
+  ["ぷん", "じゅっぷん"], ["ぷん", "いっぷん"], ["ふん", "にふん"], ["ぷん", "さんぷん"], ["ぷん", "よんぷん"],
+  ["ふん", "ごふん"], ["ぷん", "ろっぷん"], ["ふん", "ななふん"], ["ぷん", "はっぷん"], ["ふん", "きゅうふん"],
+];
 /** 分 → [画面表示, 読み] */
-const MINUTE = {
-  0: ["", ""],
-  5: ["5ふん", "ごふん"],
-  10: ["10ぷん", "じゅっぷん"],
-  15: ["15ふん", "じゅうごふん"],
-  20: ["20ぷん", "にじゅっぷん"],
-  25: ["25ふん", "にじゅうごふん"],
-  30: ["はん", "はん"],
-  35: ["35ふん", "さんじゅうごふん"],
-  40: ["40ぷん", "よんじゅっぷん"],
-  45: ["45ふん", "よんじゅうごふん"],
-  50: ["50ぷん", "ごじゅっぷん"],
-  55: ["55ふん", "ごじゅうごふん"],
-};
+const MINUTE = Array.from({ length: 60 }, (_, minute) => {
+  if (minute === 0) return ["", ""];
+  if (minute === 30) return ["はん", "はん"];
+  const ten = Math.floor(minute / 10);
+  const [suffix, reading] = ONES[minute % 10];
+  // 20ぷんは「に＋じゅっぷん」、21ぷんは「にじゅう＋いっぷん」
+  const head = minute % 10 === 0 ? TENS_READING[ten].replace("じゅう", "") : TENS_READING[ten];
+  return [`${minute}${suffix}`, head + reading];
+});
 const STAR_READING = { 1: "ひとつ", 2: "ふたつ", 3: "みっつ", 4: "よっつ", 5: "いつつ" };
 
 const mod = (n, size) => ((n % size) + size) % size;
@@ -54,16 +54,16 @@ export const turnHourHand = (time, angle) => {
   return mod(Math.round((angle - minute * 0.5) / 30), 12) * 60 + minute;
 };
 
-export const snapTime = (time, level) => mod(Math.round(time / STEP[level]) * STEP[level], FULL_DAY);
+export const snapTime = (time, step) => mod(Math.round(time / step) * step, FULL_DAY);
 export const addMinutes = (time, minutes) => mod(time + minutes, FULL_DAY);
 
 // ---- 表記と読み ----
 
-/** 表示の部品。note はレベル3の「はん」に添える「30ぷん」 */
-export const timeParts = (time, level = 1) => ({
+/** 表示の部品。note は「はん」に添える「30ぷん」 */
+export const timeParts = (time) => ({
   hour: `${hourOf(time)}じ`,
   minute: MINUTE[minuteOf(time)][0],
-  note: level === 3 && minuteOf(time) === 30 ? "30ぷん" : "",
+  note: minuteOf(time) === 30 ? "30ぷん" : "",
 });
 
 export const timeText = (time) => {
@@ -80,27 +80,38 @@ export const starReading = (count) => STAR_READING[count];
 
 // ---- 出題 ----
 
-export const allTimes = (level) =>
-  Array.from({ length: FULL_DAY / STEP[level] }, (_, i) => i * STEP[level]);
+const timesBy = (step) => Array.from({ length: FULL_DAY / step }, (_, i) => i * step);
+
+/** その細かさの問題に出す時刻。30なら「はん」だけ、5なら 0・30分以外、1なら5分きざみ以外 */
+export const questionTimes = (step) => {
+  const coarser = { 30: 60, 5: 30, 1: 5 }[step];
+  return timesBy(step).filter((time) => !coarser || time % coarser !== 0);
+};
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
 
 /** 直前の時刻 previous と違う時刻を選ぶ */
-export const nextQuestion = (level, previous = null, random = Math.random) =>
-  pick(allTimes(level).filter((time) => time !== previous), random);
+export const nextQuestion = (step, previous = null, random = Math.random) =>
+  pick(questionTimes(step).filter((time) => time !== previous), random);
 
-/** 正解1つと誤答2つ。レベル2・3では誤答の1つを「時が1つずれた時刻」にする */
-export const makeChoices = (answer, level, random = Math.random) => {
+/** 正解1つと誤答2つ。「○じ」以外では、誤答の1つを「時が1つずれた時刻」にする */
+export const makeChoices = (answer, step, random = Math.random) => {
   const choices = [answer];
-  if (level > 1) choices.push(addMinutes(answer, random() < 0.5 ? 60 : -60));
+  if (step < 60) choices.push(addMinutes(answer, random() < 0.5 ? 60 : -60));
   while (choices.length < 3) {
-    choices.push(pick(allTimes(level).filter((time) => !choices.includes(time)), random));
+    choices.push(pick(timesBy(step).filter((time) => !choices.includes(time)), random));
   }
   for (let i = choices.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [choices[i], choices[j]] = [choices[j], choices[i]];
   }
   return choices;
+};
+
+/** 針を合わせられたか。1分単位の問題は指では合わせにくいので、前後1分まで正解にする */
+export const isMatch = (time, answer, step) => {
+  const gap = mod(time - answer, FULL_DAY);
+  return Math.min(gap, FULL_DAY - gap) <= (step === 1 ? 1 : 0);
 };
 
 /** 1回目で正解した数。最低でも1つはあげる */

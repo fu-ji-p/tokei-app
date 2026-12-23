@@ -175,15 +175,6 @@ h3 { font-size: 18px; margin-bottom: 6px; }
 h4 { font-size: 16px; margin-top: 10px; }
 ol { padding-left: 1.6em; }
 .note, small { font-size: 14px; }
-.levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); }
-.levels input { position: absolute; opacity: 0; }
-.levels span {
-  display: grid; align-content: center; justify-items: center; min-height: 68px; font-size: 13px;
-  border: 3px solid #DCD0C3; border-radius: 14px; cursor: pointer;
-}
-.levels b { font-size: min(4vw, 16px); white-space: nowrap; }
-.levels :checked + span { border-color: var(--minute); background: #EDF2FE; }
-.levels :focus-visible + span { outline: 4px solid var(--minute); outline-offset: 2px; }
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; }
 .toggle + .toggle { border-top: 1px solid #EEE4D8; }
 .toggle small { display: block; line-height: 1.4; }

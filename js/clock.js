@@ -1,6 +1,6 @@
 // SVG時計の描画と、針のドラッグ・キーボード操作
 import {
-  STEP, addMinutes, hourAngle, hourOf, minuteAngle, minuteOf, pointToAngle, shortestTurn, snapTime,
+  addMinutes, hourAngle, hourOf, minuteAngle, minuteOf, pointToAngle, shortestTurn, snapTime,
   turnHourHand, turnMinuteHand,
 } from "./time.js";
 
@@ -46,9 +46,9 @@ const hand = (name, label, length, width, color) =>
 
 /**
  * @param {HTMLElement} container
- * @param {{level: number, showMinuteNumbers: boolean, onGrab?: () => void, onRelease?: (time: number) => void}} options
+ * @param {{showMinuteNumbers: boolean, onGrab?: () => void, onRelease?: (time: number) => void}} options
  */
-export function createClock(container, { level, showMinuteNumbers, onGrab, onRelease }) {
+export function createClock(container, { showMinuteNumbers, onGrab, onRelease }) {
   const R = showMinuteNumbers ? 84 : 98;
   const hourLength = R * 0.5;
   const minuteLength = R * 0.8;
@@ -67,6 +67,7 @@ export function createClock(container, { level, showMinuteNumbers, onGrab, onRel
   const hourHand = svg.querySelector(".hour");
   const minuteHand = svg.querySelector(".minute");
 
+  let step = 1; // 針の動く単位（分）
   let time = 0; // ドラッグ中は丸める前の値になることがある
   let drag = null;
   const shown = { time: 0, hour: 0, minute: 0 }; // 逆回転を防ぐため、角度は360度を超えて積み上げる
@@ -83,7 +84,7 @@ export function createClock(container, { level, showMinuteNumbers, onGrab, onRel
     shown.minute += turn(shown.minute, minuteAngle(target));
     hourHand.style.transform = `rotate(${shown.hour}deg)`;
     minuteHand.style.transform = `rotate(${shown.minute}deg)`;
-    const rounded = snapTime(target, 3);
+    const rounded = snapTime(target, 1);
     hourHand.setAttribute("aria-valuemax", 12);
     hourHand.setAttribute("aria-valuenow", hourOf(rounded));
     minuteHand.setAttribute("aria-valuemax", 59);
@@ -125,7 +126,7 @@ export function createClock(container, { level, showMinuteNumbers, onGrab, onRel
       setTime(turnHourHand(time, angle));
     } else {
       time = turnMinuteHand(time, angle);
-      draw(snapTime(time, level));
+      draw(snapTime(time, step));
     }
   }
 
@@ -133,7 +134,7 @@ export function createClock(container, { level, showMinuteNumbers, onGrab, onRel
     if (event.pointerId !== drag?.id) return;
     drag.target.classList.remove("dragging");
     drag = null;
-    setTime(snapTime(time, level));
+    setTime(snapTime(time, step));
     onRelease?.(time);
   }
 
@@ -143,7 +144,7 @@ export function createClock(container, { level, showMinuteNumbers, onGrab, onRel
       const direction = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
       if (!direction || drag || !target.classList.contains("movable")) return;
       event.preventDefault();
-      setTime(addMinutes(time, direction * (target === hourHand ? 60 : STEP[level])));
+      setTime(addMinutes(time, direction * (target === hourHand ? 60 : step)));
       onRelease?.(time);
     });
   }
@@ -154,7 +155,8 @@ export function createClock(container, { level, showMinuteNumbers, onGrab, onRel
 
   return {
     setTime,
-    getTime: () => snapTime(time, level),
+    getTime: () => snapTime(time, step),
+    setStep(next) { step = next; },
     isDragging: () => drag !== null,
     setMovable({ hour, minute }) {
       for (const [target, movable] of [[hourHand, hour], [minuteHand, minute]]) {

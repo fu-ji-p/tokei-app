@@ -1,7 +1,7 @@
 // 「なんじかな？」(read) と「あわせてみよう」(match) の進行
 import { playEffect, speak } from "./audio.js";
 import {
-  ROUND_LENGTH, makeChoices, makeTime, nextQuestion, starsFor, timeParts, timeReading, timeText,
+  ROUND_STEPS, isMatch, makeChoices, makeTime, nextQuestion, starsFor, timeParts, timeReading, timeText,
 } from "./time.js";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -10,20 +10,21 @@ const RETRY_TEXT = "もういちど かんがえてみよう";
 let previous = null; // ラウンドをまたいでも同じ時刻を続けない
 
 /** 「3じ」「はん」「30ぷん」を並べたHTML。文字はすべて time.js の表から来る */
-export function timeHtml(time, level) {
-  const { hour, minute, note } = timeParts(time, level);
+export function timeHtml(time) {
+  const { hour, minute, note } = timeParts(time);
   return `<span class="time"><span>${hour}</span>${minute && ` <span>${minute}</span>`}`
     + `${note && ` <small>${note}</small>`}</span>`;
 }
 
 /**
- * @param {{mode: "read"|"match", level: number, clock: object, view: object, onFinish: (stars: number) => void}} options
+ * @param {{mode: "read"|"match", clock: object, view: object, onFinish: (stars: number) => void}} options
  * view: prompt・controls・dots・stage の各要素
  */
-export function startQuiz({ mode, level, clock, view, onFinish }) {
+export function startQuiz({ mode, clock, view, onFinish }) {
   let stopped = false;
   let busy = false;
   let index = 0;
+  let step = ROUND_STEPS[0];
   let mistakes = 0;
   let firstTry = 0;
   let answer = null;
@@ -35,7 +36,7 @@ export function startQuiz({ mode, level, clock, view, onFinish }) {
     message++;
     view.prompt.className = "prompt";
     view.prompt.innerHTML = isRead ? "なんじかな？"
-      : `${timeHtml(answer, level)} <span class="ask">に あわせてね</span>`;
+      : `${timeHtml(answer)} <span class="ask">に あわせてね</span>`;
   }
 
   /** ひとこと出して読み上げる。読み終わっても、文字だけで読める時間は残す */
@@ -52,28 +53,31 @@ export function startQuiz({ mode, level, clock, view, onFinish }) {
   function ask() {
     busy = false;
     mistakes = 0;
-    answer = nextQuestion(level, previous);
+    step = ROUND_STEPS[index];
+    answer = nextQuestion(step, previous);
     previous = answer;
     view.setProgress(index);
+    view.showMinuteLegend(step < 60);
     view.stage.classList.remove("celebrate");
     clock.showGhost(null);
     if (isRead) {
       clock.setTime(answer);
       showChoices();
     } else {
+      clock.setStep(step);
       if (clock.getTime() === answer) clock.setTime(makeTime(answer === makeTime(3) ? 9 : 3));
-      clock.setMovable({ hour: true, minute: level > 1 });
+      clock.setMovable({ hour: true, minute: step < 60 });
     }
     showPrompt();
     readQuestion();
   }
 
   function showChoices() {
-    view.controls.replaceChildren(...makeChoices(answer, level).map((time) => {
+    view.controls.replaceChildren(...makeChoices(answer, step).map((time) => {
       const button = document.createElement("button");
       button.className = "big choice";
       button.dataset.time = time;
-      button.innerHTML = timeHtml(time, level);
+      button.innerHTML = timeHtml(time);
       button.addEventListener("click", () => choose(button, time));
       return button;
     }));
@@ -99,7 +103,8 @@ export function startQuiz({ mode, level, clock, view, onFinish }) {
   function check() {
     if (busy || clock.isDragging()) return;
     busy = true;
-    if (clock.getTime() === answer) {
+    if (isMatch(clock.getTime(), answer, step)) {
+      clock.setTime(answer);
       clock.setMovable({ hour: false, minute: false });
       return correct();
     }
@@ -119,7 +124,7 @@ export function startQuiz({ mode, level, clock, view, onFinish }) {
     if (stopped) return;
     await say(`せいかい！ ${timeText(answer)} だね`, `せいかい！ ${timeReading(answer)} だね`, "good");
     if (stopped) return;
-    if (index < ROUND_LENGTH) return ask();
+    if (index < ROUND_STEPS.length) return ask();
     view.stage.classList.remove("celebrate");
     onFinish(starsFor(firstTry));
   }

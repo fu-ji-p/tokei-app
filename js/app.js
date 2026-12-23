@@ -4,12 +4,11 @@ import { createClock } from "./clock.js";
 import { canInstall, install, isInstalled, watchInstall, watchUpdates } from "./pwa.js";
 import { startQuiz, timeHtml } from "./quiz.js";
 import { saved, save } from "./storage.js";
-import { ROUND_LENGTH, makeTime, starReading, timeReading } from "./time.js";
+import { ROUND_STEPS, makeTime, starReading, timeReading } from "./time.js";
 
 const $ = (selector) => document.querySelector(selector);
 const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const GAMES = ["free", "read", "match"];
-const FREE_LEVEL = 3; // 「うごかしてみよう」は、設定のレベルによらず5分きざみで動かせる
 
 const view = {
   prompt: $("#prompt"),
@@ -17,8 +16,9 @@ const view = {
   stage: $("#stage"),
   setProgress(done) {
     const dots = $("#dots");
-    dots.innerHTML = Array.from({ length: ROUND_LENGTH }, (_, i) => `<i class="${i < done ? "on" : ""}"></i>`).join("");
+    dots.innerHTML = ROUND_STEPS.map((_, i) => `<i class="${i < done ? "on" : ""}"></i>`).join("");
   },
+  showMinuteLegend(visible) { $("#legend-minute").hidden = !visible; },
 };
 
 let current = "home";
@@ -89,26 +89,24 @@ function renderHome() {
 // ---- あそび ----
 
 function startGame(mode) {
-  const level = mode === "free" ? FREE_LEVEL : saved.level;
   $("#play").dataset.mode = mode;
   view.stage.className = "stage";
   view.controls.replaceChildren();
   $("#dots").hidden = mode === "free";
   $("#replay").hidden = mode === "free" || !saved.voice;
-  $("#legend-minute").hidden = level === 1;
+  view.showMinuteLegend(true);
 
-  if (mode === "free") return startFree(level);
-  const clock = createClock($("#clock"), { level, showMinuteNumbers: saved.minuteNumbers });
-  quiz = startQuiz({ mode, level, clock, view, onFinish: (stars) => showResult(mode, stars) });
+  if (mode === "free") return startFree();
+  const clock = createClock($("#clock"), { showMinuteNumbers: saved.minuteNumbers });
+  quiz = startQuiz({ mode, clock, view, onFinish: (stars) => showResult(mode, stars) });
 }
 
-function startFree(level) {
+function startFree() {
   const show = (time) => {
     view.prompt.className = "prompt";
-    view.prompt.innerHTML = timeHtml(time, level);
+    view.prompt.innerHTML = timeHtml(time);
   };
   const clock = createClock($("#clock"), {
-    level,
     showMinuteNumbers: saved.minuteNumbers,
     // 動かしている間は、針と食いちがう古い時刻を見せない
     onGrab() { stopSpeaking(); view.prompt.classList.add("moving"); },
@@ -144,7 +142,6 @@ const TOGGLES = ["voice", "sound", "minuteNumbers"];
 
 function renderParents() {
   $("#parents-body").scrollTop = 0;
-  $(`input[name=level][value="${saved.level}"]`).checked = true;
   for (const key of TOGGLES) $(`#set-${key}`).checked = saved[key];
   $("#parents-stars").textContent = saved.stars;
   renderInstall();
@@ -157,9 +154,6 @@ function renderInstall() {
   $("#install").hidden = !canInstall();
 }
 
-for (const input of document.querySelectorAll("input[name=level]")) {
-  input.addEventListener("change", () => save({ level: Number(input.value) }));
-}
 for (const key of TOGGLES) {
   $(`#set-${key}`).addEventListener("change", (event) => save({ [key]: event.target.checked }));
 }

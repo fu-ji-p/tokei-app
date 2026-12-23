@@ -1,10 +1,9 @@
 // 設定と星の合計を端末に保存する。失敗しても例外を出さず、初期値で動かす
 const KEY = "tokei-app:data";
 const SCHEMA = 1;
-const DEFAULTS = { level: 1, voice: true, sound: true, minuteNumbers: false, stars: 0 };
+const DEFAULTS = { voice: true, sound: true, minuteNumbers: false, stars: 0 };
 
 const VALID = {
-  level: (v) => [1, 2, 3].includes(v),
   voice: (v) => typeof v === "boolean",
   sound: (v) => typeof v === "boolean",
   minuteNumbers: (v) => typeof v === "boolean",
