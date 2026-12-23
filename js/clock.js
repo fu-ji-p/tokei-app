@@ -108,8 +108,6 @@ export function createClock(container, { level, showMinuteNumbers, onGrab, onRel
     drag = { id: event.pointerId, target };
     svg.setPointerCapture(event.pointerId);
     target.classList.add("dragging");
-    // レベル1の長い針は、1周まわす途中も指についてくるようにする（離すと12に戻る）
-    svg.classList.toggle("following", target === minuteHand && level === 1);
     onGrab?.();
   }
 
@@ -127,14 +125,13 @@ export function createClock(container, { level, showMinuteNumbers, onGrab, onRel
       setTime(turnHourHand(time, angle));
     } else {
       time = turnMinuteHand(time, angle);
-      draw(level === 1 ? time : snapTime(time, level));
+      draw(snapTime(time, level));
     }
   }
 
   function endDrag(event) {
     if (event.pointerId !== drag?.id) return;
     drag.target.classList.remove("dragging");
-    svg.classList.remove("following");
     drag = null;
     setTime(snapTime(time, level));
     onRelease?.(time);

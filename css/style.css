@@ -102,7 +102,6 @@ nav { flex: 1; min-height: 0; width: 100%; max-width: 560px; display: grid; gap:
 .clock .minute-number { fill: var(--minute); }
 .hand, .ghost { transform-origin: 100px 100px; }
 .hand { transition: transform 0.2s ease-out; pointer-events: none; outline: none; }
-.following .hand { transition: none; }
 .pin { pointer-events: none; }
 .movable { cursor: grab; }
 .movable .hit { pointer-events: stroke; }

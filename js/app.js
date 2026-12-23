@@ -9,6 +9,7 @@ import { ROUND_LENGTH, makeTime, starReading, timeReading } from "./time.js";
 const $ = (selector) => document.querySelector(selector);
 const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const GAMES = ["free", "read", "match"];
+const FREE_LEVEL = 3; // 「うごかしてみよう」は、設定のレベルによらず5分きざみで動かせる
 
 const view = {
   prompt: $("#prompt"),
@@ -88,7 +89,7 @@ function renderHome() {
 // ---- あそび ----
 
 function startGame(mode) {
-  const { level } = saved;
+  const level = mode === "free" ? FREE_LEVEL : saved.level;
   $("#play").dataset.mode = mode;
   view.stage.className = "stage";
   view.controls.replaceChildren();
